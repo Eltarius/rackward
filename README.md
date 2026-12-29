@@ -8,11 +8,15 @@ Preview of [the implementation](https://github.com/Eltarius/rackward/tree/feat/m
 
 ## Find a port without opening the whole room
 
-With **Data center** collapsed, each of the five external cables is still selectable. Hover over one to read both ends. In this example, port `sfp-sfpplus12` on `sw-agg-01` connects to `bond0` on `nas-01`.
+**Data center** has three external links over five physical cables. The two 20 Gbps bonds and the single 10 Gbps link keep their identity when the room closes. Independent connections stay separate.
 
-![Five separate cables enter the collapsed data center. The highlighted cable shows its endpoints.](illustrations/map-zones/hover.png)
+![The two purple bonds each carry 20 Gbps over two cables. The orange link carries 10 Gbps.](illustrations/map-zones/collapsed.png)
 
-Click or tap that cable. **Data center** and **Rack 01** open. **Rack 02** stays closed. **Previous view** restores the original zoom, position and folds.
+Hover over the NAS bond to see both member ports on `sw-agg-01` and their destination on `nas-01`.
+
+![Switch ports sfp-sfpplus11 and sfp-sfpplus12 both connect to bond0 on the NAS.](illustrations/map-zones/hover.png)
+
+Click or tap that link. **Data center** and **Rack 01** open. **Rack 02** stays closed. **Previous view** restores the original zoom, position and folds. On a phone, zoom in or tap the section of the link away from the switch to make it easier to select.
 
 ![The switch and NAS are outlined, with Rack 02 still collapsed](illustrations/map-zones/trace.png)
 
@@ -22,7 +26,7 @@ Build the [feature branch](https://github.com/Eltarius/rackward/tree/feat/map-zo
 
 1. Open **Map → Add → Create zone**. Name it **Data center** and choose `pve-01`, `nas-01` and `ws-01`.
 2. Create **Rack 01** with **Data center** as its parent. Move `pve-01` and `nas-01` into it. Add a sibling **Rack 02** for `ws-01`.
-3. Lock the second rack. Collapse both racks, then the data center. Reload and follow one of the NAS cables.
+3. Lock the second rack. Collapse both racks, then the data center. Reload and follow the NAS bond.
 4. Choose **Previous view**. Move the data center, resize it, then use **Undo**. Removing a zone leaves its devices and cables in place.
 
 | Zone editor | Touch tracing in dark mode |
