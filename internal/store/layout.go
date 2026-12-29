@@ -30,15 +30,48 @@ func (s *Store) Layout(ctx context.Context) (map[string]Position, error) {
 	return out, err
 }
 
-// SaveLayout upserts map positions in one transaction. Positions of devices
-// that don't exist are skipped and returned, so a stale browser can't fail
-// the whole save.
-func (s *Store) SaveLayout(ctx context.Context, ps []Position) (skipped []string, err error) {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return nil, fmt.Errorf("store: begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
+// LayoutEdit is one map edit. A nil Zones leaves the tree alone, an empty
+// slice removes every zone. Positions and Cards only change the named devices.
+type LayoutEdit struct {
+	Positions []Position `json:"positions"`
+	Clear     []string   `json:"clear"`
+	Cards     []MapCard  `json:"cards"`
+	Zones     []MapZone  `json:"zones"`
+}
+
+// EditLayout keeps the frames and the devices moved with them in the same
+// transaction. Positions of devices that no longer exist are skipped.
+func (s *Store) EditLayout(ctx context.Context, edit LayoutEdit) ([]string, error) {
+	var skipped []string
+	err := s.inTx(ctx, func(tx *sql.Tx) error {
+		for _, id := range edit.Clear {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM layout WHERE device_id = ?`, id); err != nil {
+				return fmt.Errorf("store: clear layout %s: %w", id, err)
+			}
+		}
+		if err := saveMapCards(ctx, tx, edit.Cards); err != nil {
+			return err
+		}
+		var err error
+		skipped, err = savePositions(ctx, tx, edit.Positions)
+		if err != nil {
+			return err
+		}
+		if edit.Zones != nil {
+			return replaceZones(ctx, tx, edit.Zones)
+		}
+		return nil
+	})
+	return skipped, err
+}
+
+// SaveLayout upserts only map positions.
+func (s *Store) SaveLayout(ctx context.Context, ps []Position) ([]string, error) {
+	return s.EditLayout(ctx, LayoutEdit{Positions: ps})
+}
+
+func savePositions(ctx context.Context, tx *sql.Tx, ps []Position) ([]string, error) {
+	var skipped []string
 	for _, p := range ps {
 		if math.IsNaN(p.X) || math.IsNaN(p.Y) || math.IsInf(p.X, 0) || math.IsInf(p.Y, 0) {
 			return nil, fmt.Errorf("store: layout %s: position must be finite", p.DeviceID)
@@ -54,26 +87,11 @@ func (s *Store) SaveLayout(ctx context.Context, ps []Position) (skipped []string
 			skipped = append(skipped, p.DeviceID)
 		}
 	}
-	if err := tx.Commit(); err != nil {
-		return nil, fmt.Errorf("store: commit: %w", err)
-	}
 	return skipped, nil
 }
 
 // ClearLayout forgets the saved positions of these devices, so the map places them again.
 func (s *Store) ClearLayout(ctx context.Context, ids []string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("store: begin: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-	for _, id := range ids {
-		if _, err := tx.ExecContext(ctx, `DELETE FROM layout WHERE device_id = ?`, id); err != nil {
-			return fmt.Errorf("store: clear layout %s: %w", id, err)
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("store: commit: %w", err)
-	}
-	return nil
+	_, err := s.EditLayout(ctx, LayoutEdit{Clear: ids})
+	return err
 }

@@ -11,6 +11,8 @@ import type { Tone } from "./mapLens";
 import type { Fold } from "./fold";
 
 export interface LinkEdgeData extends Record<string, unknown> {
+  /** Actual endpoint names when one or both ends are hidden by a zone. */
+  zoneEnds?: [string, string];
   links: TopoLink[];
   source: LinkSource; // the weakest evidence among members sets the style
   down: boolean; // every member is down
@@ -109,13 +111,15 @@ export function foldEdge(f: Fold, links: TopoLink[]): LinkEdge {
   };
 }
 
-export function buildEdges(links: TopoLink[]): LinkEdge[] {
+/** A bond crossing a collapsed zone has one selectable edge per physical port. */
+export function buildEdges(links: TopoLink[], separate?: ReadonlyMap<string, string>): LinkEdge[] {
   // Orient every link the same way per device pair (lower id = source).
   const oriented = links.map((l) => (l.a.device_id <= l.b.device_id ? l : { ...l, a: l.b, b: l.a }));
   const groups = new Map<string, TopoLink[]>();
   for (const l of oriented) {
     const bonded = !!(l.a.bond || l.b.bond);
-    const key = bonded
+    const crossing = separate?.get(l.a.device_id) !== separate?.get(l.b.device_id);
+    const key = bonded && !crossing
       ? `${l.a.device_id}|${l.b.device_id}|${endKey(l.a, l.b)}|${endKey(l.b, l.a)}`
       : `${l.a.device_id}|${l.b.device_id}|link:${l.id}`;
     const g = groups.get(key);

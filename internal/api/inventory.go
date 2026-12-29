@@ -20,10 +20,9 @@ type Data interface {
 	LoadState(ctx context.Context) (*diff.State, error)
 	Events(ctx context.Context, q store.EventQuery) ([]model.Event, error)
 	Layout(ctx context.Context) (map[string]store.Position, error)
-	SaveLayout(ctx context.Context, ps []store.Position) ([]string, error)
-	ClearLayout(ctx context.Context, ids []string) error
+	EditLayout(ctx context.Context, edit store.LayoutEdit) ([]string, error)
+	MapZones(ctx context.Context) ([]store.MapZone, error)
 	MapCards(ctx context.Context) (map[string]store.MapCard, error)
-	SaveMapCards(ctx context.Context, cs []store.MapCard) error
 	WiFiGroups(ctx context.Context) ([]store.WiFiGroup, error)
 	SaveWiFiGroup(ctx context.Context, g store.WiFiGroup, unpin []string) error
 	DeleteWiFiGroup(ctx context.Context, apID string) error
@@ -123,6 +122,8 @@ type Topology struct {
 	LastCycle *time.Time `json:"last_cycle"`
 	// WiFiGroups are the access points' Wi-Fi groups on the map (decision 0059).
 	WiFiGroups []WiFiGroupDTO `json:"wifi_groups"`
+	// Zones include every direct member, even when ?wifi=1 is off.
+	Zones []store.MapZone `json:"zones,omitempty"`
 }
 
 // DeviceDTO is a device in lists and on the device page.
@@ -495,6 +496,9 @@ func (s *server) topology(w http.ResponseWriter, r *http.Request) {
 	defer cancel()
 	// ?wifi=1: also every device on one of the map's access points (decision 0045).
 	out, err := s.buildTopology(ctx, ix, r.URL.Query().Get("wifi") == "1")
+	if err == nil {
+		out.Zones, err = s.data.MapZones(ctx)
+	}
 	if err != nil {
 		s.log.Error("api: load layout", "err", err)
 		writeError(w, http.StatusInternalServerError, "could not read the map layout")
@@ -796,15 +800,9 @@ func (s *server) events(w http.ResponseWriter, r *http.Request) {
 const maxLayoutPositions = 5000
 
 func (s *server) saveLayout(w http.ResponseWriter, r *http.Request) {
-	var body struct {
-		Positions []store.Position `json:"positions"`
-		// Clear lists devices whose saved place is forgotten.
-		Clear []string `json:"clear"`
-		// Cards are cards that look different from now on; one with only a device_id looks as usual again.
-		Cards []store.MapCard `json:"cards"`
-	}
+	var body store.LayoutEdit
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&body); err != nil {
-		writeError(w, http.StatusBadRequest, "body must be JSON: {\"positions\": [{\"device_id\", \"x\", \"y\"}], \"clear\": [\"device_id\"], \"cards\": [{\"device_id\", \"w\", \"h\", \"look\"}]}")
+		writeError(w, http.StatusBadRequest, "body must be JSON with positions, clear, cards or zones")
 		return
 	}
 	if len(body.Positions) > maxLayoutPositions || len(body.Clear) > maxLayoutPositions || len(body.Cards) > maxLayoutPositions {
@@ -813,21 +811,7 @@ func (s *server) saveLayout(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), dbTimeout)
 	defer cancel()
-	if len(body.Clear) > 0 {
-		if err := s.data.ClearLayout(ctx, body.Clear); err != nil {
-			s.log.Error("api: clear layout", "err", err)
-			writeError(w, http.StatusBadRequest, "could not clear the layout")
-			return
-		}
-	}
-	if len(body.Cards) > 0 {
-		if err := s.data.SaveMapCards(ctx, body.Cards); err != nil {
-			s.log.Error("api: save map cards", "err", err)
-			writeError(w, http.StatusBadRequest, "could not save how the cards look")
-			return
-		}
-	}
-	skipped, err := s.data.SaveLayout(ctx, body.Positions)
+	skipped, err := s.data.EditLayout(ctx, body)
 	if err != nil {
 		s.log.Error("api: save layout", "err", err)
 		writeError(w, http.StatusBadRequest, "could not save the layout")

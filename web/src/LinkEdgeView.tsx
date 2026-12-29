@@ -96,7 +96,7 @@ export function LinkEdgeView({ id, source, target, data, selected }: EdgeProps<L
           </svg>
         )}
         {data.tip && (
-          <LinkTip data={data} at={mid} color={color} from={endpoint(s, data.links[0]?.a.device_id)} to={endpoint(t, data.links[0]?.b.device_id)} />
+          <LinkTip data={data} at={mid} color={color} from={data.zoneEnds?.[0] ?? endpoint(s, data.links[0]?.a.device_id)} to={data.zoneEnds?.[1] ?? endpoint(t, data.links[0]?.b.device_id)} />
         )}
         {label(data.aLabel, la, tightA)}
         {label(data.bLabel, lb, tightB)}
