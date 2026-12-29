@@ -1,0 +1,238 @@
+diff --git a/docs/decisions/0176-server-map-cards.md b/docs/decisions/0176-server-map-cards.md
+index 236ff14..eaa6d8c 100644
+--- a/docs/decisions/0176-server-map-cards.md
++++ b/docs/decisions/0176-server-map-cards.md
+@@ -30,6 +30,10 @@ network ports and leave extra room around management sockets as space
+ allows. Draw sockets and cable endpoints from the same layout on resize.
+ A dedicated BMC socket takes the controller's cable. An additional
+ management interface appears separately if there is no such socket.
++For a single unnamed controller cable, a single unoccupied management-only
++RJ45 on a catalog panel also identifies a management jack. Show it after
++the network ports when there is no gear socket order. This never pairs a
++controller to a host. Ambiguous cables still end at the card edge.
+ The strip omits power, serial and other non-network connectors. Hide
+ the strip and its cable anchors together when the option is off.
+ 
+diff --git a/internal/faceplate/README.md b/internal/faceplate/README.md
+index 9353abb..3f7e77b 100644
+--- a/internal/faceplate/README.md
++++ b/internal/faceplate/README.md
+@@ -19,6 +19,8 @@ Answers "what does this device's front panel look like?" Reads only: catalog, hi
+   matched by the user's pins (`groups[].ports[].interface`, decision 0083) first, then by name (pattern,
+   catalog name, alias), then `port_index == slot`; a pinned slot is never filled automatically. Leftovers →
+   `Extra` (never hidden). The collector is truth for which ports exist and their state.
++- A catalog port keeps its `mgmt_only` flag on the resolved slot. A layout borrowing
++  names and PoE does not inherit that role. This flag never creates a gear socket or an interface.
+ - `console` groups (decision 0083) aren't network ports: `Slot.Index` (the network position, matched
+   against `port_index` and the catalog's port order) skips them, `PortCount` leaves them out, and only a
+   pin or a name puts a port there.
+diff --git a/internal/faceplate/faceplate_test.go b/internal/faceplate/faceplate_test.go
+index 3166904..0b21944 100644
+--- a/internal/faceplate/faceplate_test.go
++++ b/internal/faceplate/faceplate_test.go
+@@ -729,3 +729,49 @@ func TestRejectInvalidPortIndices(t *testing.T) {
+ 		}
+ 	}
+ }
++
++func TestCatalogManagementPorts(t *testing.T) {
++	r := resolver(t)
++	const gen8 = "hpe-proliant-dl360p-gen8"
++	mine := &Layout{Model: "custom", Groups: []Group{{Type: "rj45", Count: 5, Rows: 1}}}
++	if err := mine.Validate(); err != nil {
++		t.Fatal(err)
++	}
++	r.Overrides = fakeOverrides{
++		"chosen": {DeviceID: "chosen", Model: gen8},
++		"custom": {DeviceID: "custom", Model: gen8, Layout: mine},
++	}
++	var live []model.Interface
++	for _, name := range []string{"eno1", "eno2", "eno3", "eno4"} {
++		live = append(live, model.Interface{Name: name, Kind: model.IfEthernet})
++	}
++	for _, tc := range []struct {
++		id, vendor, model string
++		want              int
++	}{
++		{"auto", "HPE", "ProLiant DL360p Gen8", 1},
++		{"chosen", "HPE", "ProLiant DL360p Gen8", 1},
++		{"custom", "HPE", "ProLiant DL360p Gen8", 0}, // borrowed names do not prove a port's role
++		{"dell", "Dell", "PowerEdge R730", 1},
++		{"other", "Supermicro", "AS-1014S-WTRT", 1},
++		{"two", "Supermicro", "AS-3015MR-H8TNR", 2},
++	} {
++		t.Run(tc.id, func(t *testing.T) {
++			fp := r.Resolve(context.Background(), Device{ID: tc.id, Vendor: tc.vendor, Model: tc.model}, live, false)
++			count := 0
++			for _, group := range fp.Groups {
++				for _, slot := range group.Ports {
++					if slot.MgmtOnly {
++						count++
++						if slot.Socket != "" || slot.Interface != "" {
++							t.Fatalf("invented a gear socket or live binding: %+v", slot)
++						}
++					}
++				}
++			}
++			if count != tc.want || len(fp.Extra) != len(live) {
++				t.Fatalf("got %d management ports and %v extra for %s (%s)", count, fp.Extra, tc.model, fp.Source)
++			}
++		})
++	}
++}
+diff --git a/internal/faceplate/resolve.go b/internal/faceplate/resolve.go
+index d3dd236..4fed57c 100644
+--- a/internal/faceplate/resolve.go
++++ b/internal/faceplate/resolve.go
+@@ -161,6 +161,8 @@ type Slot struct {
+ 	// Socket is this position in the gear library ("p7", "ndc.p1"): what a rack
+ 	// cable on it is saved with when nothing reports the port (decision 0118).
+ 	Socket string `json:"socket,omitempty"`
++	// MgmtOnly is a catalog management port, not a gear socket identifier.
++	MgmtOnly bool `json:"mgmt_only,omitempty"`
+ 	// Interface is the live interface on this slot ("" = not reported).
+ 	Interface string `json:"interface,omitempty"`
+ 	MatchedBy string `json:"matched_by,omitempty"` // pinned | name | port_index | order
+@@ -782,11 +784,17 @@ func borrow(l *Layout, ports []catalog.Port) []catalog.Port {
+ 			j = free(func(m model.InterfaceKind) bool { return copper(m) == copper(kind) })
+ 		}
+ 		if j < 0 {
+-			return cand // the kinds don't add up: in order
++			copy(out, cand) // the kinds don't add up: in order
++			break
+ 		}
+ 		used[j] = true
+ 		out[pos] = cand[j]
+ 	}
++	// Borrowing a name and PoE by position is not evidence that a custom
++	// layout puts the management jack in the same place.
++	for i := range out {
++		out[i].MgmtOnly = false
++	}
+ 	return out
+ }
+ 
+@@ -859,6 +867,7 @@ func place(l *Layout, catalogPorts []catalog.Port, osName string) []Block {
+ 					s.Name = cp.Name
+ 				}
+ 				s.PoE = cp.PoEMode == "pse"
++				s.MgmtOnly = cp.MgmtOnly
+ 			}
+ 			b.Ports = append(b.Ports, s)
+ 		}
+diff --git a/web/src/api.ts b/web/src/api.ts
+index ff9f353..8e7a450 100644
+--- a/web/src/api.ts
++++ b/web/src/api.ts
+@@ -331,6 +331,8 @@ export interface Slot {
+   kind: string;
+   name?: string;
+   poe?: boolean;
++  /** Management-only in the port catalog, independent of the gear socket key. */
++  mgmt_only?: boolean;
+   /** The position's name for people ("1gb 12", "Uplink"). */
+   title?: string;
+   /** The live port the user pinned here. */
+diff --git a/web/src/serverCards.test.ts b/web/src/serverCards.test.ts
+index 9b606de..487d2fc 100644
+--- a/web/src/serverCards.test.ts
++++ b/web/src/serverCards.test.ts
+@@ -178,3 +178,56 @@ it("places a MAC-only controller link only when a dedicated socket and a single
+   t.links.push(link("second", end("sw", "Port 4"), end("ctl", ""), { source: "fdb" }));
+   expect(serverCards(t, details, true, faces).panels.get(host.id)?.jacks).toEqual([]);
+ });
++
++describe("catalog management ports on server cards", () => {
++  const mac = link("mgmt", end("sw", "Port 3"), end("ctl", ""), { source: "fdb" });
++  const lan = link("data", end("sw", "Port 4"), end("host", "eno1"));
++  const names = ["eno1", "eno2", "eno3", "eno4"];
++  const mgmt = { kind: "rj45", mgmt_only: true };
++  const faces = (slots: object[], extra = {}) => new Map([["host", {
++    ports: names.map((name) => ({ name, physical: true })),
++    faceplate: { source: "catalog", groups: [
++      { type: "rj45", ports: names.map(() => ({})) },
++      { type: "rj45", ports: slots },
++    ], ...extra },
++  } as unknown as Ports]]);
++  const panel = faces([mgmt]);
++
++  it.each([["HPE", "iLO"], ["Dell", "iDRAC"], ["Lenovo", "XClarity"], ["Supermicro", "IPMI"], ["Other", "BMC"]])(
++    "anchors one unnamed cable for %s without renaming or moving any physical link", (vendor, label) => {
++      const t = topo([host, sw, { ...ctl, bmc_of: { ...ctl.bmc_of!, vendor } }], [lan, mac]);
++      const before = structuredClone(t);
++      const { panels, owner } = serverCards(t, details, true, panel);
++      const card = panels.get(host.id)!;
++      expect(owner.get(ctl.id)).toBe(host.id);
++      expect(card.jacks.map((j) => j.label)).toEqual([...names, label]);
++      expect(card.jacks.map((j) => j.id)).toEqual(["data", "", "", "", "mgmt"]);
++      expect(serverPlug(card, [mac], 318, 220)).toBeDefined();
++      expect(t).toEqual(before);
++    },
++  );
++
++  it("does not infer an association, even when the host and controller look related", () => {
++    const t = topo([{ ...host, bmc: undefined }, sw, { ...ctl, name: "iLO", bmc_of: undefined }], [lan, mac]);
++    const { owner, panels } = serverCards(t, details, true, panel);
++    expect(owner.size).toBe(0);
++    expect(panels.get(host.id)?.controller).toBeUndefined();
++    expect(panels.get(host.id)?.jacks.map((j) => j.label)).toEqual(names);
++    expect(serverCards(t, new Map(), true, panel).panels.size).toBe(0);
++  });
++
++  it("leaves ambiguous, occupied or unidentified ports alone", () => {
++    const t = topo([host, sw, ctl], [lan, mac]);
++    for (const f of [
++      faces([{ name: "iLO", label: "Mgmt" }]), faces([mgmt, mgmt]),
++      faces([{ ...mgmt, pinned: "eno1" }]), faces([{ ...mgmt, interface: "eno1" }]),
++      faces([{ ...mgmt, kind: "console" }]), faces([mgmt], { gear: "other" }),
++    ]) {
++      const card = serverCards(t, details, true, f).panels.get(host.id)!;
++      expect(serverPlug(card, [mac], 318, 220)).toBeUndefined();
++    }
++    expect(serverCards(t, details, false, panel).panels.get(host.id)?.jacks).toEqual([]);
++    t.links.push(link("other", end("ctl", ""), end("sw", "Port 5")));
++    expect(serverCards(t, details, true, panel).panels.get(host.id)?.jacks.some((j) => j.management)).toBe(false);
++  });
++});
+diff --git a/web/src/serverCards.ts b/web/src/serverCards.ts
+index 95c8f81..5d9295d 100644
+--- a/web/src/serverCards.ts
++++ b/web/src/serverCards.ts
+@@ -9,6 +9,19 @@ export type ServerPanel = {
+   jacks: { id: string; label: string; title: string; color: string; management?: boolean }[];
+ };
+ 
++// A catalog can identify a dedicated port without a gear socket key.
++// Never infer that role from names, a borrowed layout or a host NIC.
++function hasManagementJack(data?: Ports): boolean {
++  const face = data?.faceplate;
++  if (!face) return false;
++  const slots = face.groups.flatMap((g) => g.ports);
++  if (slots.some((s) => s.socket === "bmc")) return true;
++  if (face.gear) return false;
++  const management = slots.filter((s) => s.mgmt_only);
++  const [jack] = management;
++  return management.length === 1 && jack?.kind === "rj45" && !jack.interface && !jack.pinned && !jack.socket;
++}
++
+ // This is a view of the topology. Keep the original cable IDs and endpoints
+ // for tracing, editing and returning to the individual device cards.
+ export function serverCards(t: Topology | null, details: Map<string, CardDetails>, fronts: boolean, faces?: Map<string, Ports>) {
+@@ -71,7 +84,7 @@ export function serverCards(t: Topology | null, details: Map<string, CardDetails
+     if (separate.has(id) || separate.has(c.id) || ["ap", "router", "switch", "unmanaged"].includes(c.kind)) continue;
+     panel.controller = c;
+     owner.set(c.id, id);
+-    const dedicated = faces?.get(id)?.faceplate?.groups.some((g) => g.ports.some((s) => s.socket === "bmc"));
++    const dedicated = hasManagementJack(faces?.get(id));
+     panel.jacks.push(...jacks(c.id, controllerKind(c.bmc_of, c), dedicated));
+   }
+   if (fronts && faces) for (const [id, panel] of panels) {
+@@ -109,6 +122,8 @@ function networkStrip(panel: ServerPanel, data: Ports): ServerPanel["jacks"] {
+     }
+   }
+   for (const name of available.keys()) place(name);
++  // A catalog-only jack has no gear position. Keep it separate after all NICs,
++  // including live interfaces that the catalog could not place by name.
+   for (const j of panel.jacks) if (j.management ? !bmc : !placed.has(j.label)) strip.push(j);
+   // A large host may have many unused NICs. Give its active cables priority.
+   return strip.length > 8 ? strip.filter((j) => j.id) : strip;
