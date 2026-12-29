@@ -1202,13 +1202,13 @@ export function Topology({ device, onLoggedOut }: { device?: string; onLoggedOut
   const lastEdges = useRef(new Map<string, MapEdge>());
   // What is pointed at while nothing else is singled out: a device, a cable, or cables that run together.
   const peek = useMemo(() => {
-    if (dragging || lens || open || picked || picking || group.size > 1 || q !== "") return null;
+    if (dragging || lens || open || picked || picking || zones.inspection || group.size > 1 || q !== "") return null;
     const bundle = hovered ? [...routes.values()].find((r) => r.bundle?.id === hovered)?.bundle : undefined;
     const es = edges.filter((e) => (hovered ? e.id === hovered || !!bundle?.ids.includes(e.id) : e.source === near || e.target === near));
     if (es.length === 0) return null;
     const tip = !hovered && es.length === 1 && (routes.get(es[0]!.id)?.long ?? 0) > TIP_ROOM ? es[0]!.id : undefined;
     return { edges: new Set(es.map((e) => e.id)), nodes: new Set(es.flatMap((e) => [e.source, e.target])), many: !!bundle || es.length > 2, tip };
-  }, [dragging, lens, open, picked, picking, group, q, hovered, near, edges, routes]);
+  }, [dragging, lens, open, picked, picking, zones.inspection, group, q, hovered, near, edges, routes]);
   const routed = useMemo((): MapEdge[] => {
     const onPath = new Set(trace?.path.slice(1).flatMap((id, i) => [`${trace.path[i]}|${id}`, `${id}|${trace.path[i]}`]));
     // Past two, the labels of all its cables would cover each other: those that fit show, or the one pointed at.
@@ -2436,7 +2436,9 @@ export function Topology({ device, onLoggedOut }: { device?: string; onLoggedOut
             onSelectionDragStop={(e, ns) => onDragStop(e.nativeEvent, ns[0]!, ns)}
             onNodeMouseEnter={(_, n) => pointAt(n.id)}
             onNodeMouseLeave={() => pointAt(null)}
-            onEdgeMouseEnter={(_, e) => setHovered(e.id)}
+            // Zooming to the endpoints can slide another cable under a stationary pointer.
+            onEdgeMouseEnter={(_, e) => !zones.inspection && setHovered(e.id)}
+            onEdgeMouseMove={zones.inspection ? (_, e) => setHovered(e.id) : undefined}
             onEdgeMouseLeave={() => setHovered(null)}
             onEdgeClick={(_, e) => clickEdge(e)}
             onInit={(inst) => {

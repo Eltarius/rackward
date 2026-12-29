@@ -6,7 +6,8 @@ import type { Box } from "./snap";
 
 export const zoneNodeID = (id: string) => `zone:${id}`;
 export const MIN_ZONE = { w: 200, h: 96 };
-const PAD = 18, HEADER = 48;
+// Leave space for the port label just above a card, below the zone controls.
+const PAD = 18, HEADER = 68;
 
 export function ancestors(zones: MapZone[], id: string): MapZone[] {
   const by = new Map(zones.map((z) => [z.id, z]));
