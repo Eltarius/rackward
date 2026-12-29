@@ -111,15 +111,13 @@ export function foldEdge(f: Fold, links: TopoLink[]): LinkEdge {
   };
 }
 
-/** A bond crossing a collapsed zone has one selectable edge per physical port. */
-export function buildEdges(links: TopoLink[], separate?: ReadonlyMap<string, string>): LinkEdge[] {
+export function buildEdges(links: TopoLink[]): LinkEdge[] {
   // Orient every link the same way per device pair (lower id = source).
   const oriented = links.map((l) => (l.a.device_id <= l.b.device_id ? l : { ...l, a: l.b, b: l.a }));
   const groups = new Map<string, TopoLink[]>();
   for (const l of oriented) {
     const bonded = !!(l.a.bond || l.b.bond);
-    const crossing = separate?.get(l.a.device_id) !== separate?.get(l.b.device_id);
-    const key = bonded && !crossing
+    const key = bonded
       ? `${l.a.device_id}|${l.b.device_id}|${endKey(l.a, l.b)}|${endKey(l.b, l.a)}`
       : `${l.a.device_id}|${l.b.device_id}|link:${l.id}`;
     const g = groups.get(key);

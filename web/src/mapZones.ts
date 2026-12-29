@@ -1,7 +1,7 @@
 // Zones describe a layout, never inventory. An edge always keeps its real
 // links, even when either end is drawn at the nearest visible frame.
 import type { MapZone, Point } from "./api";
-import type { JoinEdge, LinkEdge } from "./edges";
+import type { JoinEdge, LinkEdge, MapEdge } from "./edges";
 import type { Box } from "./snap";
 
 export const zoneNodeID = (id: string) => `zone:${id}`;
@@ -169,8 +169,24 @@ export function moveZone(zones: MapZone[], motion: ZoneMotion, positions: Map<st
   return { zones: next, moved };
 }
 
-/** Suppress internal links, never aggregate crossings. Oppositely oriented
- * cables between the same visible endpoints need distinct lanes too. */
+/** A bond is one selectable connection. Its physical members remain in the tooltip. */
+export function zoneConnections(edges: MapEdge[]) {
+  const counts = new Map<string, { links: number; cables: number }>();
+  for (const e of edges) {
+    if (e.type !== "link" || !e.data?.zoneEnds) continue;
+    for (const id of [e.source, e.target]) {
+      if (!id.startsWith("zone:")) continue;
+      const count = counts.get(id) ?? { links: 0, cables: 0 };
+      count.links++;
+      count.cables += e.data.links.length;
+      counts.set(id, count);
+    }
+  }
+  return counts;
+}
+
+/** Project existing links onto visible endpoints. Keep bonds intact and
+ * give independent connections distinct lanes even when their ends coincide. */
 export function zoneEdges(edges: JoinEdge[], hidden: Map<string, string>, names: Map<string, string>, square = false) {
   if (!hidden.size) return edges;
   const lanes = new Map<string, LinkEdge[]>();

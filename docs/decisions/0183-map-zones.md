@@ -22,9 +22,10 @@ Moving a zone carries its contents. A lock fixes a zone relative to its parent
 and prevents moving its direct members separately. Removing a zone promotes
 its contents one level. Tidy up leaves assigned devices in place.
 
-A collapsed zone shows device and issue counts. Draw each crossing cable,
-including each member of a bond, between its visible endpoints. Hover shows
-the real devices and ports. Clicking or tapping opens the required ancestors,
+A collapsed zone shows device, issue and external link counts. Keep each
+bond as one link with its combined speed and show the physical cable count
+when it differs. Independent links stay separate. Hover shows the real devices
+and each member port. Clicking or tapping opens the required ancestors,
 highlights both ends and offers **Previous view**. This inspection and a
 viewer's folds are local. Neither writes to the shared layout.
 

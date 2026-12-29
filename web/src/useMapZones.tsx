@@ -6,7 +6,7 @@ import type { MapEdge } from "./edges";
 import { t } from "./i18n";
 import { Icon } from "./Icons";
 import { NODE_H, NODE_W } from "./layout";
-import { around, editZone, moveZone, removeZone, zoneFrames, zoneNodeID, zoneTree, type ZoneMotion } from "./mapZones";
+import { around, editZone, moveZone, removeZone, zoneConnections, zoneFrames, zoneNodeID, zoneTree, type ZoneMotion } from "./mapZones";
 import { useCanEdit } from "./role";
 import type { Box } from "./snap";
 import { ZoneEditor } from "./ZoneEditor";
@@ -15,7 +15,7 @@ import type { ZoneActions, ZoneNode } from "./ZoneNodeView";
 const EMPTY: MapZone[] = [];
 
 interface Inspection {
-  link: string;
+  edge: string;
   ends: string[];
   label: string;
   viewport: Viewport;
@@ -117,10 +117,7 @@ export function useMapZones({ topo, cards, problems, selected, problem, clearSel
   };
   const render = (edges: MapEdge[]): ZoneNode[] => {
     if (!zones.length) return [];
-    const counts = new Map<string, number>();
-    for (const e of edges) if (e.type === "link" && e.data?.zoneEnds) {
-      for (const id of [e.source, e.target]) counts.set(id, (counts.get(id) ?? 0) + e.data.links.length);
-    }
+    const counts = zoneConnections(edges);
     return visible.flatMap((zone): ZoneNode[] => {
       const rect = frames.get(zone.id);
       if (!rect) return [];
@@ -131,7 +128,8 @@ export function useMapZones({ topo, cards, problems, selected, problem, clearSel
         // Keep React Flow's measured cable handles across ordinary rerenders.
         measured: { width: rect.w, height: rect.h },
         selectable: false, draggable: false, focusable: false,
-        data: { zone, frame: rect, actions, count: members.length, issues: members.filter((id) => problems.has(id)).length, links: counts.get(id) ?? 0 },
+        data: { zone, frame: rect, actions, count: members.length, issues: members.filter((id) => problems.has(id)).length,
+          ...(counts.get(id) ?? { links: 0, cables: 0 }) },
       }];
     });
   };
@@ -141,10 +139,10 @@ export function useMapZones({ topo, cards, problems, selected, problem, clearSel
     const ends = [links[0]!.a.device_id, links[0]!.b.device_id];
     const label = names.map((name, i) => {
       const port = i === 0 ? aLabel : bLabel;
-      return port ? `${name} (${port})` : name;
+      return port ? `${name} · ${port}` : name;
     }).join(" ↔ ");
     clearSelection();
-    inspect({ link: links[0]!.id, ends, label, viewport: inspection?.viewport ?? flow.getViewport() });
+    inspect({ edge: e.id, ends, label, viewport: inspection?.viewport ?? flow.getViewport() });
     return true;
   };
   const restore = () => {

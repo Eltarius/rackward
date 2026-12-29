@@ -1106,7 +1106,7 @@ export function Topology({ device, onLoggedOut }: { device?: string; onLoggedOut
 
   const edges = useMemo(() => {
     const inside = new Set(folds.flatMap((f) => f.ids));
-    const es: JoinEdge[] = buildEdges((topo?.links ?? []).filter((l) => !inside.has(l.a.device_id) && !inside.has(l.b.device_id)), zones.tree.hidden);
+    const es: JoinEdge[] = buildEdges((topo?.links ?? []).filter((l) => !inside.has(l.a.device_id) && !inside.has(l.b.device_id)));
     es.push(...folds.map((f) => foldEdge(f, topo?.links ?? [])));
     es.push(...wifiEdges(topo?.wireless ?? [], new Set(topo?.nodes.filter((n) => n.wifi_only).map((n) => n.id))));
     // Each management controller tied to its server, when both are on the map.
@@ -1144,9 +1144,7 @@ export function Topology({ device, onLoggedOut }: { device?: string; onLoggedOut
     }
     return zoneEdges(es, zones.tree.hidden, names, square);
   }, [topo, view, folds, stacks, zones.tree, square]);
-  // When the zone opens, the selected cable may rejoin a bond with a different edge ID.
-  const pointed = pointing ?? (zones.inspection && edges.find((e) =>
-    e.type === "link" && e.data?.links.some((l) => l.id === zones.inspection?.link))?.id);
+  const pointed = pointing ?? zones.inspection?.edge;
   // Where each cable is drawn depends on its neighbours, so route them together.
   const lastRoutes = useRef<{ key: unknown[]; boxes: Map<string, Box>; fronts: Map<string, Front | undefined>; routes: Map<string, Route>; took: number } | null>(null);
   const routes = useMemo(() => {

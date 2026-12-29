@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { MapZone, TopoLink } from "./api";
 import { buildEdges, wifiEdges } from "./edges";
 import { back, undoStep, type Snapshot } from "./mapUndo";
-import { ancestors, around, avoidZones, editZone, MIN_ZONE, moveZone, removeZone, zoneEdges, zoneFrames, zoneNodeID, zoneTree } from "./mapZones";
+import { ancestors, around, avoidZones, editZone, MIN_ZONE, moveZone, removeZone, zoneConnections, zoneEdges, zoneFrames, zoneNodeID, zoneTree } from "./mapZones";
 
 const zone = (id: string, patch: Partial<MapZone> = {}): MapZone => ({
   id, name: id, color: "blue", x: 0, y: 0, w: 400, h: 300, locked: false, collapsed: false, members: [], ...patch,
@@ -92,6 +92,22 @@ describe("cables at a collapsed boundary", () => {
     for (const edge of shown) expect([edge.source, edge.target]).toEqual([zoneNodeID("room"), zoneNodeID("rack")]);
     expect(shown[0]!.data!.links).toEqual(links);
     expect(shown[1]!.data).toEqual(wireless[0]!.data);
+    const counts = zoneConnections(shown);
+    expect(counts.get(zoneNodeID("room"))).toEqual({ links: 1, cables: 2 });
+    expect(counts.get(zoneNodeID("rack"))).toEqual({ links: 1, cables: 2 });
+  });
+
+  it("counts two bonds and an independent connection as three links over five cables", () => {
+    const links = ["a", "z"].flatMap((peer) => [1, 2].map((n) => {
+      const link = cable("sw", peer, peer + n);
+      return { ...link, a: { ...link.a, bond: "bond-" + peer } };
+    }));
+    const edges = buildEdges([...links, cable("sw", "ws", "Port 5")]);
+    const closed = new Map(hidden).set("ws", zoneNodeID("rack"));
+    const shown = zoneEdges(edges, closed, names);
+    expect(shown.map((e) => e.id)).toEqual(edges.map((e) => e.id));
+    expect(zoneConnections(shown)).toEqual(new Map([[zoneNodeID("rack"), { links: 3, cables: 5 }]]));
+    expect(zoneConnections(edges).size).toBe(0);
   });
 });
 

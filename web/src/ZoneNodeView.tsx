@@ -21,12 +21,13 @@ export type ZoneNode = Node<{
   count: number;
   issues: number;
   links: number;
+  cables: number;
 }, "zone"> & { type: "zone" };
 
 /** A frame is a React Flow node so Fit, the minimap and collapsed cable
  * endpoints use the same bounds. Only its controls catch pointer events. */
 export function ZoneNodeView({ data }: NodeProps<ZoneNode>) {
-  const { zone: z, count, issues, links, actions } = data;
+  const { zone: z, count, issues, links, cables, actions } = data;
   const edits = useCanEdit();
   const flow = useReactFlow();
   const drag = useRef<{ x: number; y: number; zoom: number; resize: boolean; frame: Box } | null>(null);
@@ -91,7 +92,10 @@ export function ZoneNodeView({ data }: NodeProps<ZoneNode>) {
               {issues ? tn(issues, "{n} to check", "{n} to check") : t("No issues")}
             </span>}
           </div>
-          <div><Icon name="cable" size={14} />{tn(links, "{n} external cable", "{n} external cables")}</div>
+          <div>
+            <Icon name="cable" size={14} />{tn(links, "{n} external link", "{n} external links")}
+            {cables > links && <span>{tn(cables, "{n} cable", "{n} cables")}</span>}
+          </div>
         </div>
       )}
       {!z.collapsed && edits && !z.locked && grip(true)}
