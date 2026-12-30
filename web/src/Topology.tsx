@@ -1167,15 +1167,16 @@ export function Topology({ device, onLoggedOut }: { device?: string; onLoggedOut
     }
     // Following a VLAN, a port's label says what it does with it.
     const tags = view && "tags" in view ? view.tags : undefined;
-    const names = new Map(topo?.nodes.map((n) => [n.id, n.name || n.mgmt_ip || "a device"]));
+    const names = new Map(topo?.nodes.map((n) => [n.id, n.name || n.mgmt_ip || t("Device")]));
     for (const e of es) {
       if (e.type === "mgmt") continue;
-      e.ariaLabel = `${e.type === "wifi" ? "Wi-Fi" : "Cable"} between ${names.get(e.source)} and ${names.get(e.target)}`;
+      const ends = { a: names.get(e.source) ?? t("Device"), b: names.get(e.target) ?? t("Device") };
+      e.ariaLabel = e.type === "wifi" ? t("Wi-Fi between {a} and {b}", ends) : t("Cable between {a} and {b}", ends);
       if (e.type !== "link" || !tags || e.data!.fold) continue;
       const l = e.data!.links[0]!;
-      const t = tags.get(l.id);
+      const tag = tags.get(l.id);
       const say = (label: string, tag: string | undefined) => (tag === undefined ? label : [label, tag || "not on this VLAN"].filter(Boolean).join(" · "));
-      if (t) (e.data!.aLabel = say(e.data!.aLabel, l.a.device_id === e.source ? t.a : t.b)), (e.data!.bLabel = say(e.data!.bLabel, l.a.device_id === e.source ? t.b : t.a));
+      if (tag) (e.data!.aLabel = say(e.data!.aLabel, l.a.device_id === e.source ? tag.a : tag.b)), (e.data!.bLabel = say(e.data!.bLabel, l.a.device_id === e.source ? tag.b : tag.a));
     }
     // Keep the real links inside edge data for the cable editor and for tracing.
     for (const e of es) {
@@ -1354,7 +1355,7 @@ export function Topology({ device, onLoggedOut }: { device?: string; onLoggedOut
       for (const o of c.out) await api.setWiFiGroupOut(o.ap, o.id, o.out);
       if (!c.zones && (c.clear.length > 0 || c.cards.length > 0)) await api.saveLayout([], c.clear, c.cards);
       await savePositions(c.save, c.zones, c.clear);
-      say(`Undone: ${step.label}`, false);
+      say(t("Undone: {action}", { action: step.label }), false);
     } catch (e) {
       handleAuthError(e);
     } finally {
@@ -1640,8 +1641,8 @@ export function Topology({ device, onLoggedOut }: { device?: string; onLoggedOut
 
   const relayout = () => {
     if (!topo) return;
-    keep("Tidy up", snapshot());
-    say(topo.zones?.length ? t("Devices outside zones were set out again.") : "Every device was set out again.", true);
+    keep(t("Tidy up"), snapshot());
+    say(topo.zones?.length ? t("Devices outside zones were set out again.") : t("Every device was set out again."), true);
     setLined(null);
     const drawn = folded(topo, folds);
     const base = drawn.nodes.filter((n) => !n.wifi_only);
@@ -2344,17 +2345,17 @@ export function Topology({ device, onLoggedOut }: { device?: string; onLoggedOut
                 <Icon name="check" size={16} />
                 <span className="mb-label">Select</span>
               </button>
-              <button className="ghost map-btn" onClick={relayout} aria-label="Tidy up" title={topo?.zones?.length ?
-                t("Set out devices outside zones again. Undo puts them back.") : "Set out every device again, automatically. Undo puts them back."}>
+              <button className="ghost map-btn" onClick={relayout} aria-label={t("Tidy up")} title={topo?.zones?.length ?
+                t("Set out devices outside zones again. Undo puts them back.") : t("Set out every device again, automatically. Undo puts them back.")}>
                 <Icon name="layout" size={16} />
-                <span className="mb-label">Tidy up</span>
+                <span className="mb-label">{t("Tidy up")}</span>
               </button>
               <button
                 className="icon-btn ghost"
                 onClick={() => void undo()}
                 disabled={steps === 0}
-                aria-label="Undo"
-                title={steps > 0 ? `Undo: ${history[history.length - 1]?.label} (Ctrl+Z)` : "Nothing to undo"}
+                aria-label={t("Undo")}
+                title={steps > 0 ? t("Undo: {action} (Ctrl+Z)", { action: history[history.length - 1]?.label ?? "" }) : t("Nothing to undo")}
               >
                 <Icon name="undo" />
               </button>
@@ -2372,11 +2373,11 @@ export function Topology({ device, onLoggedOut }: { device?: string; onLoggedOut
                     e.stopPropagation();
                     setAddOpen(!addOpen);
                   }}
-                  aria-label="Add"
+                  aria-label={t("Add")}
                   aria-expanded={addOpen}
                   aria-haspopup="menu"
                 >
-                  <Icon name="plus" size={16} /> <span className="menu-label">Add</span> <Icon name="chevronDown" size={14} className="menu-chev" />
+                  <Icon name="plus" size={16} /> <span className="menu-label">{t("Add")}</span> <Icon name="chevronDown" size={14} className="menu-chev" />
                 </button>
                 {addOpen && (
                   <div className="menu" role="menu">
@@ -2630,7 +2631,7 @@ export function Topology({ device, onLoggedOut }: { device?: string; onLoggedOut
                         <>
                           <span className="muted small">Lined up: change the settings above and it follows.</span>
                           <button className="ghost" onClick={() => void undo()}>
-                            Undo
+                            {t("Undo")}
                           </button>
                         </>
                       ) : (
@@ -2770,10 +2771,10 @@ export function Topology({ device, onLoggedOut }: { device?: string; onLoggedOut
               {notice.text}
               {notice.undo && steps > 0 && (
                 <button className="ghost" onClick={() => void undo()}>
-                  Undo
+                  {t("Undo")}
                 </button>
               )}
-              <button className="ghost icon-btn" onClick={() => setNotice(null)} aria-label="Close">
+              <button className="ghost icon-btn" onClick={() => setNotice(null)} aria-label={t("Close")}>
                 <Icon name="close" size={14} />
               </button>
             </div>

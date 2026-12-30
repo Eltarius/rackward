@@ -114,7 +114,7 @@ export function LinkEdgeView({ id, source, target, data, selected }: EdgeProps<L
   );
 }
 
-const foundBy: Record<string, string> = { lldp: "LLDP", lacp: "inferred", fdb: "inferred", manual: "added by hand" };
+const foundBy: Record<string, string> = { lldp: "LLDP", lacp: t("inferred"), fdb: t("inferred"), manual: t("added by hand") };
 
 /** Shared by hover, the cable card and a trace through a collapsed zone. */
 export function CablePorts({ links }: Pick<LinkEdgeData, "links">) {
@@ -149,7 +149,8 @@ export function CablePorts({ links }: Pick<LinkEdgeData, "links">) {
  * there's no room (the search box and buttons float over the top). */
 function LinkTip({ data, at, color, from, to }: { data: LinkEdgeData; at: { x: number; y: number }; color: string; from: string; to: string }) {
   if (data.fold) return null;
-  const state = data.down ? "down" : [formatSpeed(data.speedMbps), data.partial ? `${data.downs} of ${data.links.length} cables down` : "", noDataText({ no_data: data.noData })].filter(Boolean).join(" · ");
+  const partial = data.partial ? t("{down} of {total} cables down", { down: data.downs, total: data.links.length }) : "";
+  const state = data.down ? t("down") : [formatSpeed(data.speedMbps), partial, noDataText({ no_data: data.noData })].filter(Boolean).join(" · ");
   return (
     <Tip at={at} color={color}>
       <div className="lt-ends">

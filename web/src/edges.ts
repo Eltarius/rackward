@@ -9,6 +9,7 @@ import type { End, LinkSource, NoData, TopoLink, WirelessLink } from "./api";
 import type { BundleRoute, Route } from "./cableRoutes";
 import type { Tone } from "./mapLens";
 import type { Fold } from "./fold";
+import { t } from "./i18n";
 
 export interface LinkEdgeData extends Record<string, unknown> {
   /** Actual endpoint names when one or both ends are hidden by a zone. */
@@ -208,9 +209,9 @@ export function buildEdges(links: TopoLink[]): LinkEdge[] {
  * cable shows its speed even when it's an ordinary one. */
 export function midText(d: LinkEdgeData, lit: boolean): string {
   if (d.fold) return "";
-  if (d.down) return "down";
+  if (d.down) return t("down");
   const count = d.links.length;
-  if (d.partial) return `${d.downs} of ${count} down`;
+  if (d.partial) return t("{down} of {total} down", { down: d.downs, total: count });
   if (!(count > 1 || d.speedMbps >= 10000 || lit)) return "";
   return [count > 1 ? `×${count}` : "", formatSpeed(d.speedMbps)].filter(Boolean).join(" · ");
 }
