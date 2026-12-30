@@ -29,4 +29,4 @@ Rack 01 opens to show the NAS. Rack 02 stays closed and locked.
 
 </details>
 
-Screenshots from `rackward serve --demo`. [Review the changes on the fork](https://github.com/Eltarius/rackward/compare/9a178a5a2a4dc4df935f3096451e7eef7d376daf...aa3616a45c381d5b71c47fdd2691eca520741ddb).
+The zone controls, counts and cable details are available in English, French and German. Screenshots from `rackward serve --demo`. [Review the changes on the fork](https://github.com/Eltarius/rackward/compare/9a178a5a2a4dc4df935f3096451e7eef7d376daf...3a3152422f04ad9c3370908324ef457307a067ef).
