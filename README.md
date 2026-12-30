@@ -29,4 +29,15 @@ Rack 01 opens to show the NAS. Rack 02 stays closed and locked.
 
 </details>
 
-The zone controls, counts and cable details are available in English, French and German. Screenshots from `rackward serve --demo`. [Review the changes on the fork](https://github.com/Eltarius/rackward/compare/c2245453ca76b9f2fbe27330fef60e13c7555194...c91fe7eff4704421eb129283cc9e0dcb5a7a6300).
+<details>
+<summary>Before and after Tidy up with a locked zone</summary>
+
+In the demo, select **Tidy up**, create a zone for `pve-01`, `nas-01` and `ws-01`, lock it and select **Tidy up** again. The zone header used to push `sw-agg-01` below the entire frame. The switch now stays above its devices with room for its cables. The zone and all three devices stay in place.
+
+| Before the fix | After the fix |
+| --- | --- |
+| ![The aggregation switch below the locked zone with the uplink running around its edge](illustrations/map-zones/tidy-before.png) | ![The same switch between the core and the locked zone with short cable runs](illustrations/map-zones/tidy-after.png) |
+
+</details>
+
+The zone controls, counts and cable details are available in English, French and German. Screenshots from `rackward serve --demo`. [Review the changes on the fork](https://github.com/Eltarius/rackward/compare/c2245453ca76b9f2fbe27330fef60e13c7555194...a97c82520038a66428b329efa65d3650bc00017d).
