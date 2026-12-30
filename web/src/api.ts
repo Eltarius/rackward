@@ -123,6 +123,7 @@ export interface End {
   interface: string;
   label: string;
   bond?: string;
+  is_bond?: boolean; // this interface is the aggregate, rather than a member
   speed_mbps?: number;
 }
 
